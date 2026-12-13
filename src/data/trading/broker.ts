@@ -50,6 +50,8 @@ export const broker = {
   /** The account's free margin (the ticket's "Margin used"); null when the broker doesn't say (a replay account
    *  without leverage trades without margin). */
   marginFree: () => (brokerOf() === pluginBroker ? pluginBroker.marginFree() : replayBroker.marginFree()),
+  /** The risk a new order starts at in the ticket: the replay risk rules' max risk per trade; 0 for none. */
+  defaultRisk: () => (brokerOf() === replayBroker ? replayBroker.maxRiskPerTrade() : 0),
   /** The focused chart's broker previews the order before it is sent (capability `orderPreview`). */
   preview: (req: OrderRequest) => pluginBroker.preview(req),
   position: (paneId: number) => brokerOf(paneId).position(paneId),

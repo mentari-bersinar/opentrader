@@ -41,6 +41,8 @@ export type TicketDraft = {
   qtyEquiv?: QtyFieldType;
   /** The value typed when the quantity is not in units (qtyType money, balancePct, riskUsd, riskPct). */
   risk?: string;
+  /** The quantity was set once to the replay max risk per trade (see ticket-model): not again for this order. */
+  riskStart?: boolean;
   /** Exits typed as a price, ticks, % price, money or % balance. */
   tpType?: ExitFieldType;
   tpEquiv?: ExitFieldType;

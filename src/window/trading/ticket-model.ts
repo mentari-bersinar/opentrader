@@ -90,7 +90,7 @@ export function createTicketModel() {
       if (!x || x.editing || !sym || sym === x.symbol) return;
       // The stop loss is reset: a risk quantity is in units again; an order's value stays, sized on the new price.
       const units = x.qtyType && isRiskQty(x.qtyType) ? { qtyType: "units" as const, qtyEquiv: x.qtyType } : {};
-      tradingUi.setDraft({ ...x, ...units, symbol: sym, limitPrice: "", stopPrice: "", takeProfit: "", stopLoss: "", tpOn: false, slOn: false, levels: undefined });
+      tradingUi.setDraft({ ...x, ...units, symbol: sym, limitPrice: "", stopPrice: "", takeProfit: "", stopLoss: "", tpOn: false, slOn: false, levels: undefined, riskStart: undefined });
       tradingUi.setSent(true);
     }, { defer: false }),
   );
@@ -232,6 +232,17 @@ export function createTicketModel() {
     const v = qtyValueIn(type, resolveDraft(next, q(), ctx()), q(), ctx());
     return { ...base, qtyType: type, risk: v != null ? fmtTypeValue(type, v, dec()) : "" };
   };
+  // Replay risk rules with a max risk per trade: a new order starts sized by that risk (the most the rule takes), its
+  // stop loss on at the default distance, so the user only places the stop. Once per order: a quantity the user picks
+  // afterwards stays.
+  createEffect(() => {
+    const x = tradingUi.draft();
+    const risk = broker.defaultRisk();
+    if (!x || x.editing || x.riskStart || !(risk > 0) || !caps().brackets || !q()) return;
+    untrack(() => {
+      patch({ ...toTypedQty("riskUsd", slOnFields()), risk: fmtTypeValue("riskUsd", risk, dec()), qtyEquiv: "units", riskStart: true });
+    });
+  });
   const setExit = (kind: ExitKind, on: boolean) => {
     if (on && !caps().brackets && !isPos()) return;
     const t = types();

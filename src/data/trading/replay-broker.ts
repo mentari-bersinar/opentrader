@@ -350,6 +350,12 @@ export const replayBroker = createRoot(() => {
       if (id === null || !(settingsOf(id).leverage > 0)) return null;
       return accountOf(id, false)?.marginFree ?? this.balance();
     },
+    /** Max risk per trade of the focused chart's risk rules (0: off): a new order's risk in the ticket starts at it. */
+    maxRiskPerTrade(): number {
+      version();
+      const id = activeId();
+      return id === null ? 0 : settingsOf(id).rules.maxRiskPerTrade;
+    },
     /** Report of the focused chart's account (Replay Trading panel). */
     report(): BacktestReport | null {
       version();
