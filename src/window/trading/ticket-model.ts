@@ -235,13 +235,15 @@ export function createTicketModel() {
   // Replay risk rules with a max risk per trade: a new order starts sized by that risk (the most the rule takes), its
   // stop loss on at the default distance, so the user only places the stop. Once per order: a quantity the user picks
   // afterwards stays.
+  const startAtMaxRisk = () => {
+    const risk = broker.defaultRisk();
+    if (!(risk > 0) || !caps().brackets || !q()) return;
+    patch({ ...toTypedQty("riskUsd", slOnFields()), risk: fmtTypeValue("riskUsd", risk, dec()), qtyEquiv: "units", riskStart: true });
+  };
   createEffect(() => {
     const x = tradingUi.draft();
-    const risk = broker.defaultRisk();
-    if (!x || x.editing || x.riskStart || !(risk > 0) || !caps().brackets || !q()) return;
-    untrack(() => {
-      patch({ ...toTypedQty("riskUsd", slOnFields()), risk: fmtTypeValue("riskUsd", risk, dec()), qtyEquiv: "units", riskStart: true });
-    });
+    if (!x || x.editing || x.riskStart || !(broker.defaultRisk() > 0) || !caps().brackets || !q()) return;
+    untrack(startAtMaxRisk);
   });
   const setExit = (kind: ExitKind, on: boolean) => {
     if (on && !caps().brackets && !isPos()) return;
@@ -596,6 +598,8 @@ export function createTicketModel() {
     },
     setType,
     setQty: (n) => patch({ qtyType: "units", qty: String(n) }),
+    maxRisk: () => (broker.defaultRisk() > 0 && caps().brackets ? broker.defaultRisk() : null),
+    startAtMaxRisk,
   });
   onCleanup(() => tradingUi.setTicketActions(null));
 

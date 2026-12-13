@@ -2425,6 +2425,7 @@
 "Max of Lookback Range": "Máx. del rango de análisis",
 "Max open position and orders": "Máx. posición abierta y órdenes",
 "Max risk per trade": "Riesgo máx. por operación",
+"Max risk per trade: {0} {1}": "Riesgo máximo por operación: {0} {1}",
 "Max size 2MB": "Tamaño máx. 2 MB",
 "Max spread": "Spread máx.",
 "Max trades a day": "Máx. operaciones al día",

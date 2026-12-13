@@ -266,7 +266,7 @@ export const replayBroker = createRoot(() => {
     tradability: () => tradabilityOf(activeId()),
     /** Paper trading takes every order type, brackets, partial closes and modifications. */
     capabilities: (): TradingCapabilities => ALL_CAPABILITIES,
-    /** The replayed symbol's point value (a future's multiplier); any quantity; the margin rate of the settings'
+    /** The replayed symbol's point value (a future's multiplier); any quantity (crypto in hundredths); the margin rate of the settings'
      *  leverage (the ticket shows the trade value with it and the free margin). */
     instrument: (paneId?: number | null): Instrument => {
       version();
@@ -274,8 +274,15 @@ export const replayBroker = createRoot(() => {
       const sym = id !== null ? panes.get(id)?.symbol : undefined;
       const pv = sym ? meta(sym)?.pointValue : undefined;
       const leverage = id !== null ? settingsOf(id).leverage : 0;
-      if ((!pv || pv === 1) && !(leverage > 0)) return ANY_INSTRUMENT;
-      return { ...ANY_INSTRUMENT, pointValue: pv || 1, marginRate: leverage > 0 ? 1 / leverage : null };
+      // Crypto trades in fractions (0.01, the account's step): a risk sized in whole coins would round to none.
+      const crypto = sym ? meta(sym)?.symbolType === "crypto" : false;
+      if ((!pv || pv === 1) && !(leverage > 0) && !crypto) return ANY_INSTRUMENT;
+      return {
+        ...ANY_INSTRUMENT,
+        pointValue: pv || 1,
+        marginRate: leverage > 0 ? 1 / leverage : null,
+        ...(crypto ? { qtyStep: 0.01, qtyMin: 0.01 } : {}),
+      };
     },
     /** The focused chart's symbol. */
     symbol: (): string | null => {

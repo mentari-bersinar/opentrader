@@ -40,8 +40,10 @@ import { cachedSymbolSessions } from "../../../data/session";
 import { confirmCancelOrder, confirmClosePosition } from "../../trading/confirm";
 import { BuySellPresetsButton, placePresetOrder } from "../../trading/OrderPresets";
 import { QtyCalculator, QtyPill } from "../../trading/QtyCalculator";
+import { fmtMoney } from "../../trading/format";
+import { translateWith } from "../../../i18n/translator";
 import { moveOrder } from "../../trading/order-actions";
-import { canAddOrderBrackets, canMove } from "../../../data/trading/capabilities";
+import { canAddOrderBrackets, canMove, qtyArrowStep } from "../../../data/trading/capabilities";
 import { Popover, PopDivider, PopItem } from "../../screener/Popover";
 import { iconBody, iconNode } from "../inline-icon";
 import { lastAtOrBefore } from "../time-search";
@@ -978,6 +980,14 @@ export function createTradingLines(cx: ChartCx): TradingLinesApi {
                     value={() => project()?.qty ?? 1}
                     onChange={(n) => project()?.actions.setQty(n)}
                     onClose={() => setQtyCalc(null)}
+                    step={qtyArrowStep(broker.instrument(paneId))}
+                    min={broker.instrument(paneId).qtyMin ?? qtyArrowStep(broker.instrument(paneId))}
+                    // With the replay max risk per trade, Default goes back to the quantity that risks it.
+                    onDefault={project()?.actions.maxRisk() != null ? () => project()?.actions.startAtMaxRisk() : undefined}
+                    note={() => {
+                      const risk = project()?.actions.maxRisk();
+                      return risk != null ? translateWith("Max risk per trade: {0} {1}", fmtMoney(risk), ccy()) : null;
+                    }}
                   />
                 )}
               </Show>

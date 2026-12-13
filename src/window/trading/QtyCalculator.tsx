@@ -52,17 +52,30 @@ export function QtyPill() {
   );
 }
 
-/** The calculator popup under `anchor`, editing `value`. */
-export function QtyCalculator(props: { anchor: HTMLElement; value: () => number; onChange: (n: number) => void; onClose: () => void }) {
-  const [text, setText] = createSignal(String(props.value()));
+/** The calculator popup under `anchor`, editing `value`: `step` and `min` the instrument's (1 by default, crypto
+ *  0.01); `onDefault` replaces Default's minimum (the project order: back to the max risk per trade, `note`). */
+export function QtyCalculator(props: {
+  anchor: HTMLElement;
+  value: () => number;
+  onChange: (n: number) => void;
+  onClose: () => void;
+  step?: number;
+  min?: number;
+  onDefault?: () => void;
+  note?: () => string | null;
+}) {
+  const step = () => props.step ?? STEP;
+  const min = () => props.min ?? MIN;
+  const clean = (n: number) => String(Number(n.toFixed(10)));
+  const [text, setText] = createSignal(clean(props.value()));
   let input!: HTMLInputElement;
   onMount(() => {
     input.focus();
     input.selectionStart = input.value.length;
   });
   const set = (n: number) => {
-    const v = Math.max(MIN, Math.round(n / STEP) * STEP);
-    setText(String(v));
+    const v = Number(Math.max(min(), Math.round(n / step()) * step()).toFixed(10));
+    setText(clean(v));
     props.onChange(v);
   };
   const add = (n: number) => set(props.value() + n);
@@ -79,6 +92,7 @@ export function QtyCalculator(props: { anchor: HTMLElement; value: () => number;
         }}
       >
         <label class="trd-tk-label" for="calculator-input">Quantity</label>
+        <Show when={props.note?.()}>{(n) => <div class="trd-qty-calc__note">{n()}</div>}</Show>
         <input
           ref={input}
           id="calculator-input"
@@ -88,12 +102,12 @@ export function QtyCalculator(props: { anchor: HTMLElement; value: () => number;
           onInput={(e) => {
             setText(e.currentTarget.value);
             const n = Number(e.currentTarget.value);
-            if (Number.isFinite(n) && n >= MIN) props.onChange(n);
+            if (Number.isFinite(n) && n >= min()) props.onChange(n);
           }}
         />
         <div class="trd-qty-calc__grid">
-          <button type="button" class="trd-qty-calc__btn is-op" data-name="qtyButtonCalculator--1" aria-label="Decrease" onClick={() => add(-STEP)}><MinusIcon /></button>
-          <button type="button" class="trd-qty-calc__btn is-op" data-name="qtyButtonCalculator-1" aria-label="Increase" onClick={() => add(STEP)}><PlusIcon /></button>
+          <button type="button" class="trd-qty-calc__btn is-op" data-name="qtyButtonCalculator--1" aria-label="Decrease" onClick={() => add(-step())}><MinusIcon /></button>
+          <button type="button" class="trd-qty-calc__btn is-op" data-name="qtyButtonCalculator-1" aria-label="Increase" onClick={() => add(step())}><PlusIcon /></button>
           <For each={ADDS}>
             {(n) => (
               <button type="button" class="trd-qty-calc__btn" data-name={`qtyButtonCalculator-${n}`} onClick={() => add(n)}>
@@ -102,7 +116,11 @@ export function QtyCalculator(props: { anchor: HTMLElement; value: () => number;
             )}
           </For>
           <button type="button" class="trd-qty-calc__btn" data-name="qtyButtonCalculator-clear" aria-label="Clear" onClick={() => { setText(""); input.focus(); }}><ClearIcon /></button>
-          <button type="button" class="trd-qty-calc__btn" data-name="qtyButtonCalculator-default" aria-label="Default" onClick={() => set(MIN)}><DefaultIcon /></button>
+          <button type="button" class="trd-qty-calc__btn" data-name="qtyButtonCalculator-default" aria-label="Default" onClick={() => {
+            if (!props.onDefault) return set(min());
+            props.onDefault();
+            setText(clean(props.value()));
+          }}><DefaultIcon /></button>
         </div>
       </div>
     </Popup>

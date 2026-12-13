@@ -2425,6 +2425,7 @@
 "Max of Lookback Range": "ルックバック範囲の最大",
 "Max open position and orders": "最大保有ポジションと注文数",
 "Max risk per trade": "1取引あたりの最大リスク",
+"Max risk per trade: {0} {1}": "1トレードの最大リスク: {0} {1}",
 "Max size 2MB": "最大2MB",
 "Max spread": "最大スプレッド",
 "Max trades a day": "1日の最大取引数",

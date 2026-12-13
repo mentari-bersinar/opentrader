@@ -2771,6 +2771,7 @@
 "Max of Lookback Range": "回看範圍最大值",
 "Max open position and orders": "最大持倉和訂單數",
 "Max risk per trade": "單筆最大風險",
+"Max risk per trade: {0} {1}": "每筆交易最大風險：{0} {1}",
 "Max size 2MB": "最大 2MB",
 "Max spread": "最大價差",
 "Max trades a day": "每天最多交易數",

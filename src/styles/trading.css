@@ -1109,6 +1109,7 @@ html.theme-dark .trd-preset-dlg { --trd-dlg-divider: #464646; }
   padding: 12px;
 }
 .trd-qty-calc__input { margin-bottom: 12px; }
+.trd-qty-calc__note { margin: -4px 0 8px; color: var(--color-text-secondary); font-size: 12px; }
 .trd-qty-calc__grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);

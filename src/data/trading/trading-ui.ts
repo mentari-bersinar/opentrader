@@ -81,6 +81,9 @@ export type TicketActions = {
   setExit: (kind: "tp" | "sl", price: number | null) => void;
   setType: (t: OrderType) => void;
   setQty: (qty: number) => void;
+  /** The replay max risk per trade a new order starts at (null: none), and a way back to it. */
+  maxRisk: () => number | null;
+  startAtMaxRisk: () => void;
 };
 
 export type QtyFieldType = "units" | "money" | "balancePct" | "riskUsd" | "riskPct";
