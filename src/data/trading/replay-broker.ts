@@ -266,13 +266,16 @@ export const replayBroker = createRoot(() => {
     tradability: () => tradabilityOf(activeId()),
     /** Paper trading takes every order type, brackets, partial closes and modifications. */
     capabilities: (): TradingCapabilities => ALL_CAPABILITIES,
-    /** The replayed symbol's point value (a future's multiplier); any quantity. */
+    /** The replayed symbol's point value (a future's multiplier); any quantity; the margin rate of the settings'
+     *  leverage (the ticket shows the trade value with it and the free margin). */
     instrument: (paneId?: number | null): Instrument => {
       version();
       const id = paneId ?? activeId();
       const sym = id !== null ? panes.get(id)?.symbol : undefined;
       const pv = sym ? meta(sym)?.pointValue : undefined;
-      return pv && pv !== 1 ? { ...ANY_INSTRUMENT, pointValue: pv } : ANY_INSTRUMENT;
+      const leverage = id !== null ? settingsOf(id).leverage : 0;
+      if ((!pv || pv === 1) && !(leverage > 0)) return ANY_INSTRUMENT;
+      return { ...ANY_INSTRUMENT, pointValue: pv || 1, marginRate: leverage > 0 ? 1 / leverage : null };
     },
     /** The focused chart's symbol. */
     symbol: (): string | null => {
@@ -339,6 +342,13 @@ export const replayBroker = createRoot(() => {
       const acc = id !== null ? accountOf(id, false) : null;
       const capital = (id === null ? readDefaults() : settingsOf(id)).initialCapital;
       return capital + (acc && acc.hasExecutions ? acc.report().performance.all.netProfit : 0);
+    },
+    /** The focused chart's free margin: the equity less the position's margin; null without leverage. */
+    marginFree(): number | null {
+      version();
+      const id = activeId();
+      if (id === null || !(settingsOf(id).leverage > 0)) return null;
+      return accountOf(id, false)?.marginFree ?? this.balance();
     },
     /** Report of the focused chart's account (Replay Trading panel). */
     report(): BacktestReport | null {

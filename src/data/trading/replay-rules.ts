@@ -134,7 +134,7 @@ export type RuleContext = {
   locked: "day" | "account" | null;
 };
 
-const money = (v: number) => (Math.round(v * 100) / 100).toFixed(2);
+export const money = (v: number) => (Math.round(v * 100) / 100).toFixed(2);
 const qtyText = (q: number) => String(Number(q.toFixed(8)));
 
 /**

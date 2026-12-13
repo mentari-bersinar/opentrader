@@ -72,7 +72,7 @@ const GROUPS: Record<string, string[]> = {
     "Limit price",
     "Stop price",
   ],
-  "data/trading/replay-account.ts, order comments and rejections": ["Close position (partial)", "Invalid quantity"],
+  "data/trading/replay-account.ts, order comments and rejections": ["Close position (partial)", "Invalid quantity", "Stop out"],
   "data/trading/replay-rules.ts, risk rule messages (constants) and the toast label": [
     "A stop loss is required",
     "Daily loss limit reached: no new orders until the next trading day",

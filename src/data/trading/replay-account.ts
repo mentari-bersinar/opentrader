@@ -16,7 +16,12 @@
  *     with its take profit and stop loss; the levels of an order go to the
  *     position when it fills; a level that fills is gone, the others stay;
  *   - commissions are the strategy ones (percent of the value, per contract,
- *     per order); no slippage, no margin;
+ *     per order); no slippage;
+ *   - leverage (settings.leverage, 0: none): a new order that adds to the
+ *     position needs its value / leverage in free margin (the equity less the
+ *     margin of the position) when it is placed; when the equity at an
+ *     update's close falls to STOP_OUT_LEVEL of the margin used, the position
+ *     is closed there (stop out). Without leverage any size is taken;
  *   - with a spread (settings.spreadTicks) the bars are bids: buy orders deal at
  *     the ask, a spread above them (the backtester's `spread` property);
  *   - stopLossFirst: a bar that reaches both brackets of the position fills the
@@ -46,6 +51,7 @@ import {
   STOP_REQUIRED,
   legsRisk,
   limitReached,
+  money,
   normalizeRules,
   refuseOrder,
   rulesActive,
@@ -54,7 +60,7 @@ import {
   type ReplayRules,
   type RuleContext,
 } from "./replay-rules";
-import { translate } from "../../i18n/translator";
+import { translate, translateWith } from "../../i18n/translator";
 
 export type CommissionType = "percent" | "cash_per_contract" | "cash_per_order";
 
@@ -70,7 +76,12 @@ export type ReplaySettings = {
   stopLossFirst: boolean;
   /** Risk rules (all off by default). */
   rules: ReplayRules;
+  /** 100 for 1:100: an order's value / leverage is the margin it needs. 0: no margin (any size is taken). */
+  leverage: number;
 };
+
+/** Margin level (equity / margin used) at which the position is closed: the usual forex stop out. */
+export const STOP_OUT_LEVEL = 0.5;
 
 export const DEFAULT_REPLAY_SETTINGS: ReplaySettings = {
   initialCapital: 1_000_000,
@@ -80,17 +91,20 @@ export const DEFAULT_REPLAY_SETTINGS: ReplaySettings = {
   spreadTicks: 0,
   stopLossFirst: false,
   rules: DEFAULT_REPLAY_RULES,
+  leverage: 0,
 };
 
 /** Settings saved by an older version: the new ones at their defaults. */
 export function normalizeReplaySettings(s: Partial<ReplaySettings> | null | undefined): ReplaySettings {
   const spread = Number(s?.spreadTicks);
+  const leverage = Number(s?.leverage);
   return {
     ...DEFAULT_REPLAY_SETTINGS,
     ...(s ?? {}),
     spreadTicks: Number.isFinite(spread) && spread > 0 ? Math.round(spread) : 0,
     stopLossFirst: s?.stopLossFirst === true,
     rules: normalizeRules(s?.rules),
+    leverage: Number.isFinite(leverage) && leverage >= 1 ? Math.round(leverage) : 0,
   };
 }
 
@@ -323,6 +337,27 @@ export class ReplayAccount {
 
   get netProfit(): number {
     return this.broker.netProfit;
+  }
+
+  /** Margin per unit of value: 1 / leverage, 0 without leverage. */
+  get marginRate(): number {
+    const l = this.settingsValue.leverage;
+    return l > 0 ? 1 / l : 0;
+  }
+
+  /** The initial capital plus the realized and open profit, at the last price. */
+  get equityNow(): number {
+    return this.settingsValue.initialCapital + this.broker.netProfit + this.broker.openProfitAt(this.last);
+  }
+
+  /** Margin of the position at the last price. */
+  get marginUsed(): number {
+    return Math.abs(this.broker.positionSize) * this.last * this.sym.pointValue * this.marginRate;
+  }
+
+  /** The equity less the margin of the position; null without leverage. */
+  get marginFree(): number | null {
+    return this.marginRate > 0 ? this.equityNow - this.marginUsed : null;
   }
 
   get hasExecutions(): boolean {
@@ -726,6 +761,7 @@ export class ReplayAccount {
       this.submit(w);
     }
     this.checkLimits();
+    this.checkStopOut();
   }
 
   // ------------------------------------------------------------ risk rules
@@ -808,8 +844,36 @@ export class ReplayAccount {
 
   /** Why the rules refuse order `w` (`except`: the order it replaces), null when they do not. */
   private refuse(w: Working, except?: string): string | null {
-    if (!rulesActive(this.rules) || this.reduces(w)) return null;
+    if (this.reduces(w)) return null;
+    const margin = this.refuseMargin(w);
+    if (margin) return margin;
+    if (!rulesActive(this.rules)) return null;
     return refuseOrder(this.context(except), this.entryOf(w), this.legsOf(w), this.sym.qtyStep);
+  }
+
+  /** Not enough free margin for order `w`: the part that adds to the position (a reversal first closes it, which
+   *  frees its margin) needs its value / leverage. Working orders reserve none, as at a forex broker. */
+  private refuseMargin(w: Working): string | null {
+    const rate = this.marginRate;
+    if (rate <= 0) return null;
+    const pos = this.broker.positionSize;
+    const against = pos !== 0 && Math.sign(pos) !== (w.side === "buy" ? 1 : -1);
+    const adds = against ? Math.max(0, w.qty - Math.abs(pos)) : w.qty;
+    const need = adds * this.entryOf(w) * this.sym.pointValue * rate;
+    const free = this.equityNow - (against ? 0 : this.marginUsed);
+    if (need <= free + 1e-9) return null;
+    return translateWith("Not enough margin: {0} needed, {1} free (leverage 1:{2})", money(need), money(Math.max(0, free)), String(this.settingsValue.leverage));
+  }
+
+  /** After an update: the equity at its close down to STOP_OUT_LEVEL of the margin used closes the position. */
+  private checkStopOut() {
+    if (this.marginRate <= 0 || this.broker.positionSize === 0) return;
+    const used = this.marginUsed;
+    const equity = this.equityNow;
+    if (used <= 0 || equity > used * STOP_OUT_LEVEL + 1e-9) return;
+    const message = translateWith("Stop out: margin level {0} %, position closed", ((equity / used) * 100).toFixed(1));
+    this.emit({ kind: "rejected", label: "Stop out", side: this.broker.positionSize < 0 ? "buy" : "sell", qty: Math.abs(this.broker.positionSize), price: null, message });
+    this.exec({ op: "close", qty: null });
   }
 
   /** Why the rules refuse new exits of the position: no stop loss when one is required, or more risk than they allow. */

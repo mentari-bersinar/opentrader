@@ -10,7 +10,7 @@
  * ...); Ok, Cancel, Escape and a click outside close the dialog. "Defaults":
  * Reset settings / Save as default.
  *
- * Then the execution model (spread, stop loss first) and the risk rules of
+ * Then the execution model (spread, leverage, stop loss first) and the risk rules of
  * the account (replay-rules.ts), all off by default.
  */
 import { For, Show, createResource, createSignal, onMount, type JSX } from "solid-js";
@@ -126,6 +126,7 @@ function SettingsDialog() {
     spreadTicks: "Spread",
     stopLossFirst: "Stop Loss First",
     rules: "Risk Rules",
+    leverage: "Leverage",
   };
   const setRules = (patch: Partial<ReplayRules>) => {
     const rules = s().rules;
@@ -291,6 +292,21 @@ function SettingsDialog() {
           />
           <span class="rs-unit">ticks</span>
           <Info text="The bars are bid prices: buy orders deal at the ask, this many ticks above them. 0: bid = ask" />
+        </div>
+        <div class="rs-row">
+          <span class="rs-label">Leverage</span>
+          <NumberField
+            value={String(s().leverage)}
+            width={100}
+            num={{ min: 0, max: 10000, step: 1 }}
+            noSpin
+            onChange={(v) => {
+              const n = num(v);
+              if (n !== null) set({ leverage: n >= 1 ? Math.round(n) : 0 });
+            }}
+          />
+          <span class="rs-unit">{s().leverage > 0 ? `1:${s().leverage}` : "—"}</span>
+          <Info text="A new order needs its value divided by the leverage in free margin; at a margin level of 50 % the position is closed (stop out). 0: no margin" />
         </div>
         <CheckField
           variant="settings"
