@@ -167,3 +167,43 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
+
+/// Write a file of the Bar Replay journal: `contents` (text, or base64 bytes when `base64`) as `name` in the folder
+/// `dir`/`sub`, both made when missing. Never asks: the journal saves while the replay plays. `sub` and `name` are one
+/// path part each (no separator, not "." or ".."), so a file never lands outside `dir`. Gives the file's path.
+#[tauri::command]
+#[specta::specta]
+pub async fn journal_write(dir: String, sub: String, name: String, contents: String, base64: bool) -> Result<String, String> {
+    use base64::Engine as _;
+    let part = |s: &str| !s.is_empty() && s != "." && s != ".." && !s.contains(['/', '\\', '\0']);
+    if !part(&sub) || !part(&name) {
+        return Err(format!("bad journal file name: {sub}/{name}"));
+    }
+    let root = PathBuf::from(&dir);
+    if !root.is_absolute() {
+        return Err(format!("journal folder is not absolute: {dir}"));
+    }
+    let bytes = if base64 {
+        base64::engine::general_purpose::STANDARD.decode(contents).map_err(|e| e.to_string())?
+    } else {
+        contents.into_bytes()
+    };
+    let folder = root.join(&sub);
+    let path = folder.join(&name);
+    let out = path.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        std::fs::create_dir_all(&folder)?;
+        std::fs::write(&path, bytes)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| format!("{}: {e}", out.display()))?;
+    Ok(out.to_string_lossy().into_owned())
+}
+
+/// The Bar Replay journal's folder when none is set: `trading/replay-journal` in the home folder.
+#[tauri::command]
+#[specta::specta]
+pub fn journal_default_folder(app: tauri::AppHandle) -> Option<String> {
+    app.path().home_dir().ok().map(|h| h.join("trading").join("replay-journal").to_string_lossy().into_owned())
+}

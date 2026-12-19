@@ -41,6 +41,7 @@ import {
   type FilledOrder,
   type StrategyProperties,
   type SymbolInfo,
+  type Trade,
 } from "../../backtester/types";
 import type { ExitLevel, OrderRequest, OrderType, Side, TradingEvent, TradingExecution, TradingOrder, TradingPosition } from "./types";
 import { ORDER_LABEL } from "./types";
@@ -358,6 +359,11 @@ export class ReplayAccount {
   /** The equity less the margin of the position; null without leverage. */
   get marginFree(): number | null {
     return this.marginRate > 0 ? this.equityNow - this.marginUsed : null;
+  }
+
+  /** The trades closed so far, oldest first (the journal reads the new ones). */
+  get closedTrades(): readonly Trade[] {
+    return this.broker.closedTrades;
   }
 
   get hasExecutions(): boolean {

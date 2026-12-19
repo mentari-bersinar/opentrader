@@ -327,3 +327,5 @@
 html.theme-light .rt-empty-icon {
   color: #6a6d78;
 }
+.rs-journal { gap: 8px; }
+.rs-journal-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-text-secondary); font-size: 12px; direction: rtl; text-align: left; }

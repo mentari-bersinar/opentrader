@@ -181,6 +181,31 @@ function drawChart(ctx: CanvasRenderingContext2D, s: ChartSnapshot): void {
   }
 }
 
+/** Charts by their pane id, for the pictures the Bar Replay journal takes of the chart it trades on. */
+const paneSources = new Map<number, () => Promise<ChartSnapshot | null>>();
+
+/** A chart offers its picture by its pane id (returns the unregister). */
+export function registerPaneSnapshot(paneId: number, take: () => Promise<ChartSnapshot | null>): () => void {
+  paneSources.set(paneId, take);
+  return () => {
+    if (paneSources.get(paneId) === take) paneSources.delete(paneId);
+  };
+}
+
+/** The picture of the chart of pane `paneId` alone, as a PNG; null when it isn't drawn. */
+export async function paneSnapshotPng(paneId: number): Promise<Blob | null> {
+  const take = paneSources.get(paneId);
+  const s = take ? await take() : null;
+  if (!s || s.canvas.width === 0 || s.canvas.height === 0) return null;
+  const out = document.createElement("canvas");
+  out.width = s.canvas.width;
+  out.height = s.canvas.height;
+  const ctx = out.getContext("2d");
+  if (!ctx) return null;
+  drawChart(ctx, s);
+  return new Promise((resolve) => out.toBlob((b) => resolve(b), "image/png"));
+}
+
 /** The picture of one chart alone (panes, axes, legends), nothing around it:
  *  no header line, other charts, border or wordmark. `chart` is the chart's
  *  element or one inside it. Null when it isn't drawn. */

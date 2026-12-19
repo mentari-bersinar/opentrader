@@ -12,6 +12,7 @@ import { registerChartExport, type ExportColumn } from "../chart-export";
 import {
   layoutSnapshot,
   legendLine,
+  registerPaneSnapshot,
   registerSnapshotSource,
   snapshotTheme,
   type ChartSnapshot,
@@ -189,7 +190,7 @@ export function createSnapshot(cx: ChartCx): SnapshotApi {
     ctx.fillText(cx.currency(), x + 13, top + 17);
     ctx.restore();
   }
-  async function snapshotPicture(): Promise<ChartSnapshot | null> {
+  async function snapshotPicture(withTrading = tradingPrefs.prefs().snapshot): Promise<ChartSnapshot | null> {
     if (!cx.chart) return null;
     const dpr = window.devicePixelRatio || 1;
     const leftW = priceAxisWidth(cx.chart, "left");
@@ -214,7 +215,7 @@ export function createSnapshot(cx: ChartCx): SnapshotApi {
       paintSnapshotCurrency(ctx, dpr, leftW);
       // Settings → Trading → "Orders, executions, and positions in chart
       // snapshots" (app-wide): the trading lines layer on top.
-      const trading = tradingPrefs.prefs().snapshot ? cx.paneRoot.querySelector<HTMLElement>('[data-name="trading-lines"]') : null;
+      const trading = withTrading ? cx.paneRoot.querySelector<HTMLElement>('[data-name="trading-lines"]') : null;
       if (trading) {
         ctx.save();
         ctx.scale(dpr, dpr);
@@ -231,7 +232,9 @@ export function createSnapshot(cx: ChartCx): SnapshotApi {
       panes,
     };
   }
-  onMount(() => onCleanup(registerSnapshotSource(cx.paneRoot, snapshotPicture)));
+  onMount(() => onCleanup(registerSnapshotSource(cx.paneRoot, () => snapshotPicture())));
+  // The Bar Replay journal's pictures of this chart: always with its trading lines (entry, stop loss, take profit).
+  onMount(() => onCleanup(registerPaneSnapshot(cx.paneId, () => snapshotPicture(true))));
 
   // Snapshot (Alt+S): the image of the whole shown layout (layout-snapshot.ts)
   // copied to the clipboard ("Copy image"); fall back to a PNG download

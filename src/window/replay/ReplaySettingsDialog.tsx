@@ -11,7 +11,8 @@
  * Reset settings / Save as default.
  *
  * Then the execution model (spread, leverage, stop loss first) and the risk rules of
- * the account (replay-rules.ts), all off by default.
+ * the account (replay-rules.ts), all off by default; then the journal
+ * (replay-journal.ts): where each trade is saved with its chart pictures.
  */
 import { For, Show, createResource, createSignal, onMount, type JSX } from "solid-js";
 import { Portal } from "solid-js/web";
@@ -31,6 +32,8 @@ import { Chevron } from "../../components/form/glyphs";
 import { createPopover } from "../../components/popover";
 import { Dialog } from "../../components/Dialog";
 import { tickerOf } from "../../data/symbol-name";
+import { commands } from "../../bindings";
+import { journalFolder, journalPrefs, setJournalPrefs } from "./replay-journal";
 
 const PRIMARY = ["USD", "EUR", "AUD", "GBP", "NZD", "CAD", "CHF"];
 const MORE = ["HKD", "JPY", "NOK", "RUB", "SEK", "SGD", "TRY", "ZAR", "BTC", "ETH", "MYR", "KRW", "USDT", "INR"];
@@ -134,6 +137,7 @@ function SettingsDialog() {
     set({ rules: { ...rules, ...patch } });
   };
   const locked = () => replayBroker.lockedBy(paneId);
+  const [folder] = createResource(() => journalPrefs().folder, () => journalFolder());
   /** A number field of a rule: 0 turns it off. */
   /** The value a rule takes when its box is ticked: the usual prop firm terms, money ones in percent of the initial
    *  capital, so the box alone gives a working rule (typed values still win). */
@@ -361,6 +365,32 @@ function SettingsDialog() {
           checked={s().rules.requireStopLoss}
           onChange={(v) => setRules({ requireStopLoss: v })}
         />
+        <div class="rs-section">Journal</div>
+        <CheckField
+          variant="settings"
+          class="rs-check"
+          label="Save each trade with chart pictures at its entry and exit"
+          checked={journalPrefs().enabled}
+          onChange={(v) => setJournalPrefs({ ...journalPrefs(), enabled: v })}
+        />
+        <Show when={journalPrefs().enabled}>
+          <div class="rs-row rs-journal">
+            <span class="rs-journal-path" title={folder() ?? ""}>{folder() ?? ""}</span>
+            <button
+              type="button"
+              class="ot-dlg-btn is-secondary"
+              onClick={async () => {
+                const r = await commands.downloadsFolderPick(folder() ?? null);
+                if (r.status === "ok" && r.data) setJournalPrefs({ ...journalPrefs(), folder: r.data });
+              }}
+            >
+              Change
+            </button>
+            <button type="button" class="ot-dlg-btn is-secondary" onClick={() => { const f = folder(); if (f) void commands.openFolder(f); }}>
+              Open
+            </button>
+          </div>
+        </Show>
       </div>
       <div class="rs-footer">
         <MenuButton display="Defaults" class="rs-defaults" label="Defaults">

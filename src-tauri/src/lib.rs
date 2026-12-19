@@ -83,6 +83,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::files::downloads_default_folder,
             commands::files::downloads_folder_pick,
             commands::files::export_file_save,
+            commands::files::journal_write,
+            commands::files::journal_default_folder,
             commands::files::open_folder,
             commands::alerts::post_webhook,
             alerts::alert_engine_claim,

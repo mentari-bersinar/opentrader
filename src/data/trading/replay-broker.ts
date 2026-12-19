@@ -128,6 +128,14 @@ export const replayBroker = createRoot(() => {
 
   const emit = (acc: ReplayAccount) => {
     for (const e of acc.takeEvents()) for (const l of listeners) l(e);
+    for (const [id, a] of accounts) if (a === acc) for (const w of watchers) w(id, acc, "trade");
+  };
+  /** Who follows the accounts (the journal): "trade" after a command or an update, "rebuilt" when the account was
+   *  built again from its orders (new settings, a saved replay), whose trades are not new. */
+  const watchers = new Set<(paneId: number, acc: ReplayAccount, why: "trade" | "rebuilt") => void>();
+  const rebuilt = (paneId: number) => {
+    const acc = accounts.get(paneId);
+    if (acc) for (const w of watchers) w(paneId, acc, "rebuilt");
   };
 
   const settingsOf = (paneId: number): ReplaySettings => settingsByPane.get(paneId) ?? readDefaults();
@@ -200,6 +208,7 @@ export const replayBroker = createRoot(() => {
         if (!p || p.symbol !== s.symbol) return;
         settingsByPane.set(paneId, normalizeReplaySettings(s.settings));
         accounts.set(paneId, ReplayAccount.restore(s));
+        rebuilt(paneId);
       }
       bump();
     },
@@ -380,6 +389,11 @@ export const replayBroker = createRoot(() => {
     reverse: (paneId?: number) => withActive((a) => a.reverse(), paneId),
     setPositionBrackets: (tp: number | null, sl: number | null, paneId?: number) => withActive((a) => a.setPositionBrackets(tp, sl), paneId),
     setPositionExitLevels: (levels: ExitLevel[], paneId?: number) => withActive((a) => a.setPositionExitLevels(levels), paneId),
+    /** Follow the accounts' trades (see `watchers`). */
+    watchAccounts(fn: (paneId: number, acc: ReplayAccount, why: "trade" | "rebuilt") => void): () => void {
+      watchers.add(fn);
+      return () => watchers.delete(fn);
+    },
     onEvent(fn: (e: TradingEvent) => void): () => void {
       listeners.add(fn);
       return () => listeners.delete(fn);
@@ -397,6 +411,7 @@ export const replayBroker = createRoot(() => {
       if (acc) {
         const p = panes.get(paneId);
         acc.applySettings(s, currencyOf(s, p ? meta(p.symbol) : null));
+        rebuilt(paneId);
       }
       bump();
     },

@@ -21,7 +21,7 @@ const STAYS: Record<string, string[]> = {
   ],
   "webhook addresses and what fired here": ["ot:alert-fires:v1", "ot:alert-webhooks:v1", "ot:watchlist:list-alert-fired:v1"],
   "plugins, imported files and results computed here": [
-    "ot:local-folders", "ot:local-series-hours", "ot:lab:runs", "ot:assistant:chats:v1",
+    "ot:local-folders", "ot:local-series-hours", "ot:lab:runs", "ot:assistant:chats:v1", "ot:replay-journal",
   ],
   "replaced by another key": ["ot:watchlist:notes:v1", "ot:screener:type:v1", "ot:screener:kind:v1"],
 };
