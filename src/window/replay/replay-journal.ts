@@ -4,9 +4,11 @@
  * `<folder>/<trade id>/`:
  *   - trade.json: the symbol, side, quantity, the entry (replay time, average price, stop loss and take profit then),
  *     the risk to that stop loss, the account then; at the exit, the exit (time, average price, what closed it), the
- *     net profit, the commission and the result in R (net profit / risk). Written at the entry ("open"), again at the
+ *     net profit, the commission, the result in R (net profit / risk) and the best and worst the position was worth
+ *     while open (run-up, drawdown), in cash and in R. Written at the entry ("open"), again at the
  *     exit ("closed");
- *   - entry.png, exit.png: the chart with its trading lines when the position opened and when it closed.
+ *   - entry.png: the chart with its trading lines when the position opened; exit.png: the chart framed from the entry
+ *     to the exit with the trade drawn on it (the replay may have run past the exit by the time it is seen).
  * Off by default (Replay settings > Journal). The folder is made when missing; nothing asks while the replay plays.
  * Reading it (tags, notes, statistics) is left to a viewer of the folder.
  */
@@ -14,7 +16,7 @@ import { commands } from "../../bindings";
 import { persisted } from "../../data/persisted";
 import { replayBroker } from "../../data/trading/replay-broker";
 import type { ReplayAccount } from "../../data/trading/replay-account";
-import { paneSnapshotPng } from "../chart/layout-snapshot";
+import { paneSnapshotPng, type TradeView } from "../chart/layout-snapshot";
 
 export type JournalPrefs = { enabled: boolean; folder: string };
 
@@ -37,7 +39,7 @@ export function journalFolder(): Promise<string | null> {
 }
 
 /** A trade being followed: its folder and the record written at the entry. */
-type Open = { sub: string; closedBefore: number; record: Record<string, unknown> };
+type Open = { sub: string; closedBefore: number; entrySec: number; record: Record<string, unknown> };
 const open = new Map<number, Open>();
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -54,9 +56,9 @@ function tradeId(sec: number, symbol: string, side: string): string {
 const round = (v: number, d = 10) => Number(v.toFixed(d));
 
 /** The chart's picture after the trading lines have been drawn for the new state. */
-async function picture(paneId: number): Promise<string | null> {
+async function picture(paneId: number, view?: TradeView): Promise<string | null> {
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-  const png = await paneSnapshotPng(paneId);
+  const png = await paneSnapshotPng(paneId, view);
   if (!png) return null;
   const bytes = new Uint8Array(await png.arrayBuffer());
   let s = "";
@@ -114,7 +116,7 @@ function entered(paneId: number, acc: ReplayAccount) {
     },
     practisedAt: new Date().toISOString(),
   };
-  open.set(paneId, { sub, closedBefore: acc.closedTrades.length, record });
+  open.set(paneId, { sub, closedBefore: acc.closedTrades.length, entrySec: acc.lastTime, record });
   write(sub, [async () => ["entry.png", await picture(paneId), true], async () => ["trade.json", json(record), false]]);
 }
 
@@ -128,6 +130,8 @@ function exited(paneId: number, acc: ReplayAccount, o: Open) {
   const commission = trades.reduce((a, t) => a + t.commission, 0);
   const last = trades[trades.length - 1];
   const risk = o.record.risk as number | null;
+  const runUp = trades.reduce((a, t) => a + t.runUp, 0);
+  const drawdown = trades.reduce((a, t) => a + t.drawdown, 0);
   const record = {
     ...o.record,
     status: "closed",
@@ -137,11 +141,24 @@ function exited(paneId: number, acc: ReplayAccount, o: Open) {
     netProfit: round(profit, 2),
     commission: round(commission, 2),
     r: risk && risk > 0 ? round(profit / risk, 2) : null,
-    maxRunUp: round(Math.max(...trades.map((t) => t.runUp)), 2),
-    maxDrawdown: round(Math.max(...trades.map((t) => t.drawdown)), 2),
+    // Best and worst the position was worth while open (its parts closed apart add up), and both in R: a loss that
+    // first ran +1R, or a win that sat at -0.9R, is a lesson the net profit hides.
+    maxRunUp: round(runUp, 2),
+    maxDrawdown: round(drawdown, 2),
+    runUpR: risk && risk > 0 ? round(runUp / risk, 2) : null,
+    drawdownR: risk && risk > 0 ? round(drawdown / risk, 2) : null,
     exitFills: trades.length,
   };
-  write(o.sub, [async () => ["exit.png", await picture(paneId), true], async () => ["trade.json", json(record), false]]);
+  const view: TradeView = {
+    side: o.record.side as "buy" | "sell",
+    entryTime: o.entrySec,
+    exitTime: last.exit.time / 1000,
+    entryPrice: o.record.entryPrice as number,
+    exitPrice: record.exitPrice,
+    stopLoss: o.record.stopLoss as number | null,
+    takeProfit: o.record.takeProfit as number | null,
+  };
+  write(o.sub, [async () => ["exit.png", await picture(paneId, view), true], async () => ["trade.json", json(record), false]]);
 }
 
 /** Follow the replay accounts (called once by the app). */

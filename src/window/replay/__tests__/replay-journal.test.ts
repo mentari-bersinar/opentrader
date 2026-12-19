@@ -10,7 +10,8 @@ vi.mock("../../../bindings", () => ({
     },
   },
 }));
-vi.mock("../../chart/layout-snapshot", () => ({ paneSnapshotPng: async () => new Blob([new Uint8Array([137, 80, 78, 71])], { type: "image/png" }) }));
+let exitView: unknown = null;
+vi.mock("../../chart/layout-snapshot", () => ({ paneSnapshotPng: async (_pane: number, view?: unknown) => (view && (exitView = view), new Blob([new Uint8Array([137, 80, 78, 71])], { type: "image/png" })) }));
 vi.mock("../../../data/trading/replay-broker", () => ({ replayBroker: { watchAccounts: () => () => {} } }));
 vi.mock("../../../data/kv", () => ({ getItem: () => null, setItem: () => {}, onExternalChange: () => {} }));
 
@@ -56,6 +57,9 @@ describe("replay journal", () => {
     await journalIdle();
     expect(files("exit.png")).toHaveLength(1);
     expect(record()).toMatchObject({ status: "closed", exitPrice: 1.102, exitReason: "Bracket Take Profit", netProfit: 200, r: 2, exitFills: 1 });
+    // The run-up counts to the fill: the take profit at 1.102 (+2R), not the high 1.1025; the low 1.0995 dipped -0.5R.
+    expect(record()).toMatchObject({ maxRunUp: 200, runUpR: 2, maxDrawdown: 50, drawdownR: 0.5 });
+    expect(exitView).toMatchObject({ side: "buy", entryTime: T0, exitTime: T0 + 3600, entryPrice: 1.1, exitPrice: 1.102, stopLoss: 1.099, takeProfit: 1.102 });
     expect(new Set(writes.map((w) => w.sub)).size).toBe(1);
   });
 

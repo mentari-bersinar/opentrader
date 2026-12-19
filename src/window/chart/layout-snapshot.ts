@@ -181,11 +181,24 @@ function drawChart(ctx: CanvasRenderingContext2D, s: ChartSnapshot): void {
   }
 }
 
+/** A closed trade the journal's exit picture shows: the chart is framed from its entry to its exit, and the trade is
+ *  drawn on it (entry, stop loss and take profit zones, the exit), as its trading lines are gone by then. Times in
+ *  UNIX seconds. */
+export type TradeView = {
+  side: "buy" | "sell";
+  entryTime: number;
+  exitTime: number;
+  entryPrice: number;
+  exitPrice: number;
+  stopLoss: number | null;
+  takeProfit: number | null;
+};
+
 /** Charts by their pane id, for the pictures the Bar Replay journal takes of the chart it trades on. */
-const paneSources = new Map<number, () => Promise<ChartSnapshot | null>>();
+const paneSources = new Map<number, (view?: TradeView) => Promise<ChartSnapshot | null>>();
 
 /** A chart offers its picture by its pane id (returns the unregister). */
-export function registerPaneSnapshot(paneId: number, take: () => Promise<ChartSnapshot | null>): () => void {
+export function registerPaneSnapshot(paneId: number, take: (view?: TradeView) => Promise<ChartSnapshot | null>): () => void {
   paneSources.set(paneId, take);
   return () => {
     if (paneSources.get(paneId) === take) paneSources.delete(paneId);
@@ -193,9 +206,9 @@ export function registerPaneSnapshot(paneId: number, take: () => Promise<ChartSn
 }
 
 /** The picture of the chart of pane `paneId` alone, as a PNG; null when it isn't drawn. */
-export async function paneSnapshotPng(paneId: number): Promise<Blob | null> {
+export async function paneSnapshotPng(paneId: number, view?: TradeView): Promise<Blob | null> {
   const take = paneSources.get(paneId);
-  const s = take ? await take() : null;
+  const s = take ? await take(view) : null;
   if (!s || s.canvas.width === 0 || s.canvas.height === 0) return null;
   const out = document.createElement("canvas");
   out.width = s.canvas.width;

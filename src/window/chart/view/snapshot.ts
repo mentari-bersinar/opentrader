@@ -14,6 +14,7 @@ import {
   legendLine,
   registerPaneSnapshot,
   registerSnapshotSource,
+  type TradeView,
   snapshotTheme,
   type ChartSnapshot,
   type LegendRun,
@@ -234,7 +235,99 @@ export function createSnapshot(cx: ChartCx): SnapshotApi {
   }
   onMount(() => onCleanup(registerSnapshotSource(cx.paneRoot, () => snapshotPicture())));
   // The Bar Replay journal's pictures of this chart: always with its trading lines (entry, stop loss, take profit).
-  onMount(() => onCleanup(registerPaneSnapshot(cx.paneId, () => snapshotPicture(true))));
+  onMount(() => onCleanup(registerPaneSnapshot(cx.paneId, (view) => (view ? tradePicture(view) : snapshotPicture(true)))));
+
+  const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
+  /** Index of the last bar at or before `time` (seconds) in the main series; -1 before the first. */
+  function barAt(time: number): number {
+    const data = cx.series?.data() ?? [];
+    let lo = 0;
+    let hi = data.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if ((data[mid].time as number) <= time) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo - 1;
+  }
+  /** The journal's exit picture: the chart framed from the trade's entry to its exit (the replay may have run on
+   *  well past the exit before it was seen, a fast speed or a jump), the trade drawn on it, then the view put back. */
+  async function tradePicture(v: TradeView): Promise<ChartSnapshot | null> {
+    const chart = cx.chart;
+    const series = cx.series;
+    if (!chart || !series) return snapshotPicture(false);
+    const ts = chart.timeScale();
+    const before = ts.getVisibleLogicalRange();
+    const last = (series.data().length || 1) - 1;
+    const i0 = Math.max(0, barAt(v.entryTime));
+    const i1 = Math.max(i0, barAt(v.exitTime));
+    const span = Math.max(i1 - i0, 12);
+    ts.setVisibleLogicalRange({ from: i0 - span * 0.8, to: Math.min(i1 + span * 0.5, last + span * 0.5) });
+    await frame();
+    await frame();
+    try {
+      const shot = await snapshotPicture(false);
+      const ctx = shot?.canvas.getContext("2d");
+      if (shot && ctx) paintTrade(ctx, shot.dpr, priceAxisWidth(chart, "left"), v, i0, i1);
+      return shot;
+    } finally {
+      if (before) ts.setVisibleLogicalRange(before);
+    }
+  }
+  /** The trade on the picture, like a long / short position drawing: the take profit zone green, the stop loss zone
+   *  red, from the entry bar to the exit bar; the entry line, and the exit as a dot joined to the entry. */
+  function paintTrade(ctx: CanvasRenderingContext2D, dpr: number, leftW: number, v: TradeView, i0: number, i1: number) {
+    const chart = cx.chart!;
+    const series = cx.series!;
+    const ts = chart.timeScale();
+    const x0 = ts.logicalToCoordinate(i0 as never);
+    const x1 = ts.logicalToCoordinate(i1 as never);
+    const y = (p: number | null) => (p === null ? null : series.priceToCoordinate(p));
+    const ye = y(v.entryPrice);
+    const yx = y(v.exitPrice);
+    if (x0 === null || x1 === null || ye === null || yx === null) return;
+    const w = Math.max(x1 - x0, 6);
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    ctx.translate(leftW, 0);
+    const zone = (p: number | null, fill: string, stroke: string) => {
+      const yz = y(p);
+      if (yz === null) return;
+      ctx.fillStyle = fill;
+      ctx.fillRect(x0, Math.min(ye, yz), w, Math.abs(yz - ye));
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x0, yz);
+      ctx.lineTo(x0 + w, yz);
+      ctx.stroke();
+    };
+    zone(v.takeProfit, "rgba(8,153,129,0.18)", "rgba(8,153,129,0.9)");
+    zone(v.stopLoss, "rgba(242,54,69,0.18)", "rgba(242,54,69,0.9)");
+    ctx.strokeStyle = "#787b86";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(x0, ye);
+    ctx.lineTo(x0 + w, ye);
+    ctx.stroke();
+    const won = v.side === "buy" ? v.exitPrice >= v.entryPrice : v.exitPrice <= v.entryPrice;
+    ctx.setLineDash([4, 3]);
+    ctx.strokeStyle = won ? "#089981" : "#f23645";
+    ctx.beginPath();
+    ctx.moveTo(x0, ye);
+    ctx.lineTo(x1, yx);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = won ? "#089981" : "#f23645";
+    ctx.beginPath();
+    ctx.arc(x1, yx, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = v.side === "buy" ? "#2962ff" : "#ff9800";
+    ctx.beginPath();
+    ctx.arc(x0, ye, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
 
   // Snapshot (Alt+S): the image of the whole shown layout (layout-snapshot.ts)
   // copied to the clipboard ("Copy image"); fall back to a PNG download
