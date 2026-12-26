@@ -82,6 +82,7 @@ export const replayBroker = createRoot(() => {
   const settingsByPane = new Map<number, ReplaySettings>();
   const listeners = new Set<(e: TradingEvent) => void>();
   const [results, setResults] = createSignal<SessionResult[]>([]);
+  let sessionSettings: ((s: ReplaySettings) => ReplaySettings) | null = null;
   let undoSink: ((paneId: number, before: ReplaySettings, after: ReplaySettings, label: string) => void) | null = null;
   let resultSeq = 0;
 
@@ -153,7 +154,12 @@ export const replayBroker = createRoot(() => {
     if (acc || !create || !p?.last) return acc;
     const m = meta(p.symbol);
     if (!m || !m.currency) return null;
-    const s = settingsOf(paneId);
+    let s = settingsOf(paneId);
+    // A new session: the practice account (if one is chosen) gives its balance and limits.
+    if (sessionSettings) {
+      s = sessionSettings(s);
+      settingsByPane.set(paneId, s);
+    }
     acc = new ReplayAccount(
       p.symbol,
       { ...DEFAULT_SYMBOL, mintick: m.mintick, pointValue: m.pointValue, timezone: m.timezone, qtyStep: 0.01 },
@@ -422,6 +428,10 @@ export const replayBroker = createRoot(() => {
       const before = settingsOf(paneId);
       if (undoSink) undoSink(paneId, before, s, label);
       else this.setSettings(s, paneId);
+    },
+    /** The settings a new session starts with, from the ones set (the practice accounts). */
+    setSessionSettings(fn: typeof sessionSettings) {
+      sessionSettings = fn;
     },
     /** The window's undo history records the settings changes (App). */
     setSettingsUndo(fn: typeof undoSink) {

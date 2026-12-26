@@ -12,7 +12,8 @@
  *
  * Then the execution model (spread, leverage, stop loss first) and the risk rules of
  * the account (replay-rules.ts), all off by default; then the journal
- * (replay-journal.ts): where each trade is saved with its chart pictures.
+ * (replay-journal.ts): where each trade is saved with its chart pictures; then the practice account
+ * (practice-accounts.ts): the balance the next sessions start at, carried from one session to the next.
  */
 import { For, Show, createResource, createSignal, onMount, type JSX } from "solid-js";
 import { Portal } from "solid-js/web";
@@ -34,6 +35,19 @@ import { Dialog } from "../../components/Dialog";
 import { tickerOf } from "../../data/symbol-name";
 import { commands } from "../../bindings";
 import { journalFolder, journalPrefs, setJournalPrefs } from "./replay-journal";
+import {
+  PROP_RULES,
+  activePractice,
+  balanceOf,
+  choosePractice,
+  closePractice,
+  createPractice,
+  floorOf,
+  goalOf,
+  practiceAccounts,
+  type PracticeAccount,
+} from "./practice-accounts";
+import { fmtMoney } from "../trading/format";
 
 const PRIMARY = ["USD", "EUR", "AUD", "GBP", "NZD", "CAD", "CHF"];
 const MORE = ["HKD", "JPY", "NOK", "RUB", "SEK", "SGD", "TRY", "ZAR", "BTC", "ETH", "MYR", "KRW", "USDT", "INR"];
@@ -130,6 +144,7 @@ function SettingsDialog() {
     stopLossFirst: "Stop Loss First",
     rules: "Risk Rules",
     leverage: "Leverage",
+    practice: "Practice Account",
   };
   const setRules = (patch: Partial<ReplayRules>) => {
     const rules = s().rules;
@@ -391,6 +406,7 @@ function SettingsDialog() {
             </button>
           </div>
         </Show>
+        <PracticeSection currency={accountCur()} />
       </div>
       <div class="rs-footer">
         <MenuButton display="Defaults" class="rs-defaults" label="Defaults">
@@ -422,5 +438,120 @@ function SettingsDialog() {
         </button>
       </div>
     </Dialog>
+  );
+}
+
+/** An ended account: its name and final balance. */
+const STATUS: Record<NonNullable<PracticeAccount["ended"]>["status"], string> = {
+  passed: "{0}: passed at {1}",
+  failed: "{0}: failed at {1}",
+  closed: "{0}: ended at {1}",
+};
+
+/** The practice account the next sessions trade for: choose one, make one (prop challenge terms by default), end it. */
+function PracticeSection(props: { currency: string }) {
+  const [making, setMaking] = createSignal(false);
+  const [name, setName] = createSignal("");
+  const [capital, setCapital] = createSignal(10_000);
+  const [rules, setRules] = createSignal({ ...PROP_RULES });
+  const active = () => activePractice();
+  const open = () => practiceAccounts().filter((a) => !a.ended);
+  const pct = (a: PracticeAccount) => ((balanceOf(a) - a.capital) / a.capital) * 100;
+  const RuleRow = (p: { label: string; key: keyof typeof PROP_RULES; info: string }) => (
+    <div class="rs-row">
+      <span class="rs-label rs-rule-label">{p.label}</span>
+      <NumberField
+        value={String(rules()[p.key])}
+        width={100}
+        num={{ min: 0, max: 100, step: 0.5 }}
+        noSpin
+        onChange={(v) => {
+          const n = Number(v);
+          if (Number.isFinite(n) && n >= 0) setRules({ ...rules(), [p.key]: n });
+        }}
+      />
+      <span class="rs-unit">%</span>
+      <Info text={p.info} />
+    </div>
+  );
+  return (
+    <>
+      <div class="rs-section">Practice account</div>
+      <div class="rs-row">
+        <span class="rs-label">Account</span>
+        <MenuButton display={active()?.name ?? translate("None")} width={258} label="Practice account">
+          {(close) => (
+            <>
+              <Item title="None" selected={!active()} onClick={() => { choosePractice(""); close(); }} />
+              <For each={open()}>
+                {(a) => (
+                  <div data-no-translate>
+                    <Item title={a.name} tag={`${fmtMoney(balanceOf(a))} ${a.currency}`} selected={active()?.id === a.id} onClick={() => { choosePractice(a.id); close(); }} />
+                  </div>
+                )}
+              </For>
+              <Item title="New account…" onClick={() => { setMaking(true); close(); }} />
+            </>
+          )}
+        </MenuButton>
+        <Info text="Each session starts at the account's balance and adds its trades to it, until the account passes or fails" />
+      </div>
+      <Show when={active()} keyed>
+        {(a) => (
+          <div class="rs-row rs-practice">
+            <span class="rs-practice-text">
+              {translateWith("Balance {0} ({1})", `${fmtMoney(balanceOf(a))} ${a.currency}`, `${pct(a) >= 0 ? "+" : ""}${pct(a).toFixed(2)}%`)}
+              <Show when={goalOf(a) !== null}>{" · "}{translateWith("target {0}", fmtMoney(goalOf(a)))}</Show>
+              <Show when={floorOf(a) !== null}>{" · "}{translateWith("stops at {0}", fmtMoney(floorOf(a)))}</Show>
+            </span>
+            <button type="button" class="ot-dlg-btn is-secondary" onClick={() => closePractice(a.id)}>
+              End
+            </button>
+          </div>
+        )}
+      </Show>
+      <Show when={!active() && practiceAccounts().some((a) => a.ended)}>
+        <div class="rs-row rs-practice">
+          <span class="rs-practice-text">
+            <For each={practiceAccounts().filter((a) => a.ended).slice(-3)}>
+              {(a) => (
+                <span class="rs-practice-ended">{translateWith(STATUS[a.ended!.status], a.name, `${fmtMoney(balanceOf(a))} ${a.currency}`)}</span>
+              )}
+            </For>
+          </span>
+        </div>
+      </Show>
+      <Show when={making()}>
+        <div class="rs-row">
+          <span class="rs-label">Name</span>
+          <input class="rs-name" data-no-translate type="text" value={name()} onInput={(e) => setName(e.currentTarget.value)} />
+        </div>
+        <div class="rs-row">
+          <span class="rs-label">Starting capital</span>
+          <NumberField value={String(capital())} width={126} num={{ min: 1, max: 1.79e308, step: 1 }} noSpin grouping onChange={(v) => { const n = Number(v); if (n > 0) setCapital(n); }} />
+          <span class="rs-unit" data-no-translate>{props.currency}</span>
+        </div>
+        <RuleRow label="Profit target" key="target" info="The account passes when its balance reaches this gain with no position open (0: none)" />
+        <RuleRow label="Daily loss limit" key="dailyLoss" info="A day losing this much of the starting capital, open positions included, fails the account (0: none)" />
+        <RuleRow label="Maximum loss" key="maxLoss" info="The balance falling this much below the starting capital fails the account (0: none)" />
+        <div class="rs-row rs-practice-actions">
+          <span class="rs-spacer" />
+          <button type="button" class="ot-dlg-btn is-secondary" onClick={() => setMaking(false)}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            class="ot-dlg-btn is-neutral"
+            onClick={() => {
+              createPractice(name(), capital(), props.currency, rules());
+              setMaking(false);
+              setName("");
+            }}
+          >
+            Create
+          </button>
+        </div>
+      </Show>
+    </>
   );
 }

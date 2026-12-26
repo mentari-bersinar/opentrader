@@ -94,6 +94,14 @@ const GROUPS: Record<string, string[]> = {
     "The spread is at most this percent of the stop loss distance. 0: off",
     "% of stop",
   ],
+  "window/replay/ReplaySettingsDialog.tsx, the practice account (RuleRow info, an ended account's line)": [
+    "The account passes when its balance reaches this gain with no position open (0: none)",
+    "A day losing this much of the starting capital, open positions included, fails the account (0: none)",
+    "The balance falling this much below the starting capital fails the account (0: none)",
+    "{0}: passed at {1}",
+    "{0}: failed at {1}",
+    "{0}: ended at {1}",
+  ],
   "window/trading/AccountManager.tsx, the account bar's value explanations (a tuple)": ["The margin your open positions hold", "What is left for new orders"],
   "window/oakscript and chart/indicators, script and study errors shown in the console and on the chart": [
     "Protocol mismatch.",

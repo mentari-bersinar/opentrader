@@ -79,6 +79,9 @@ export type ReplaySettings = {
   rules: ReplayRules;
   /** 100 for 1:100: an order's value / leverage is the margin it needs. 0: no margin (any size is taken). */
   leverage: number;
+  /** Id of the practice account the session trades for (practice-accounts.ts), "" for none: kept with a saved replay so
+   *  its trades still count for that account when it is continued. */
+  practice: string;
 };
 
 /** Margin level (equity / margin used) at which the position is closed: the usual forex stop out. */
@@ -93,6 +96,7 @@ export const DEFAULT_REPLAY_SETTINGS: ReplaySettings = {
   stopLossFirst: false,
   rules: DEFAULT_REPLAY_RULES,
   leverage: 0,
+  practice: "",
 };
 
 /** Settings saved by an older version: the new ones at their defaults. */
@@ -106,6 +110,7 @@ export function normalizeReplaySettings(s: Partial<ReplaySettings> | null | unde
     stopLossFirst: s?.stopLossFirst === true,
     rules: normalizeRules(s?.rules),
     leverage: Number.isFinite(leverage) && leverage >= 1 ? Math.round(leverage) : 0,
+    practice: typeof s?.practice === "string" ? s.practice : "",
   };
 }
 

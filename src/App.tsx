@@ -1,6 +1,7 @@
 // Registers the saved-template default hook of the shared drawing core
 // before any module reads tool defaults.
 import { startReplayJournal } from "./window/replay/replay-journal";
+import { startPracticeAccounts } from "./window/replay/practice-accounts";
 import { track } from "./data/analytics";
 import { ALERTS_AVAILABLE } from "./data/alerts-available";
 import "./window/drawings/templates";
@@ -455,6 +456,7 @@ function App() {
   replayBroker.setSettingsUndo((paneId, before, after, label) => undo.commit({ kind: "replay-settings", paneId, before, after, label, at: Date.now() }));
   // Bar Replay journal (Replay settings > Journal): each trade with its chart pictures.
   onCleanup(startReplayJournal());
+  onCleanup(startPracticeAccounts());
   appTabs.migrateBareSymbols();
   appTabs.followCloseOnlyTypes();
   const drawingStore = createDrawingStore(appTabs, undo);

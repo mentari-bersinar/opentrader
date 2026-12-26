@@ -113,6 +113,7 @@ function entered(paneId: number, acc: ReplayAccount) {
       leverage: s.leverage,
       spreadTicks: s.spreadTicks,
       maxRiskPerTrade: s.rules.maxRiskPerTrade,
+      practice: s.practice || null,
     },
     practisedAt: new Date().toISOString(),
   };

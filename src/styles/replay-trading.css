@@ -329,3 +329,10 @@ html.theme-light .rt-empty-icon {
 }
 .rs-journal { gap: 8px; }
 .rs-journal-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-text-secondary); font-size: 12px; direction: rtl; text-align: left; }
+
+/* Practice account (ReplaySettingsDialog): its balance line, the last ended ones, and the new account's name. */
+.rs-practice { gap: 8px; }
+.rs-practice-text { flex: 1; min-width: 0; color: var(--color-text-secondary); font-size: 12px; display: flex; flex-wrap: wrap; gap: 2px 12px; }
+.rs-name { width: 258px; height: 34px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--ot-line-hover); border-radius: 8px; background: transparent; color: var(--ot-text); font: inherit; }
+.rs-name:hover { border-color: var(--ot-line-mid); }
+.rs-name:focus { outline: none; border-color: var(--ot-accent); }
