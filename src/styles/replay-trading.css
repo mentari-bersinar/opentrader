@@ -160,6 +160,8 @@
   cursor: default;
 }
 .rs-more:hover { color: var(--ot-text); }
+/* The settings' menus are portalled to the body: above the dialog's layer (1200), not under it. */
+.rs-menu { z-index: 1210; }
 
 /* ─── End-of-session dialog (624 px) ─── */
 .re-layer { z-index: 1250; }
