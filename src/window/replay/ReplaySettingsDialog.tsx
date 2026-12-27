@@ -451,6 +451,17 @@ const STATUS: Record<NonNullable<PracticeAccount["ended"]>["status"], string> = 
 /** The practice account the next sessions trade for: choose one, make one (prop challenge terms by default), end it. */
 function PracticeSection(props: { currency: string }) {
   const [making, setMaking] = createSignal(false);
+  let nameInput: HTMLInputElement | undefined;
+  let actions: HTMLDivElement | undefined;
+  // The form opens at the end of the dialog's scrolled body, out of view on a short screen: brought into view, its
+  // name field focused.
+  const startNew = () => {
+    setMaking(true);
+    requestAnimationFrame(() => {
+      actions?.scrollIntoView({ block: "nearest" });
+      nameInput?.focus({ preventScroll: true });
+    });
+  };
   const [name, setName] = createSignal("");
   const [capital, setCapital] = createSignal(10_000);
   const [rules, setRules] = createSignal({ ...PROP_RULES });
@@ -490,7 +501,7 @@ function PracticeSection(props: { currency: string }) {
                   </div>
                 )}
               </For>
-              <Item title="New account…" onClick={() => { setMaking(true); close(); }} />
+              <Item title="New account…" onClick={() => { close(); startNew(); }} />
             </>
           )}
         </MenuButton>
@@ -524,7 +535,7 @@ function PracticeSection(props: { currency: string }) {
       <Show when={making()}>
         <div class="rs-row">
           <span class="rs-label">Name</span>
-          <input class="rs-name" data-no-translate type="text" value={name()} onInput={(e) => setName(e.currentTarget.value)} />
+          <input ref={nameInput} class="rs-name" data-no-translate type="text" value={name()} onInput={(e) => setName(e.currentTarget.value)} />
         </div>
         <div class="rs-row">
           <span class="rs-label">Starting capital</span>
@@ -534,7 +545,7 @@ function PracticeSection(props: { currency: string }) {
         <RuleRow label="Profit target" key="target" info="The account passes when its balance reaches this gain with no position open (0: none)" />
         <RuleRow label="Daily loss limit" key="dailyLoss" info="A day losing this much of the starting capital, open positions included, fails the account (0: none)" />
         <RuleRow label="Maximum loss" key="maxLoss" info="The balance falling this much below the starting capital fails the account (0: none)" />
-        <div class="rs-row rs-practice-actions">
+        <div ref={actions} class="rs-row rs-practice-actions">
           <span class="rs-spacer" />
           <button type="button" class="ot-dlg-btn is-secondary" onClick={() => setMaking(false)}>
             Cancel
